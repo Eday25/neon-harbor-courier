@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neon Harbor Courier — Ultimate AI Game Hackathon</title>
+<style>body{margin:0;background:#070812;color:#fff;font-family:system-ui;text-align:center}canvas{background:#102018;max-width:100vw;height:auto;border:2px solid #ff2e88}button{background:#ff2e88;color:#fff;border:0;padding:10px 18px;border-radius:8px;font-size:16px;cursor:pointer}#hud{padding:8px;font-size:18px}</style></head>
+<body><h1>🚕 Neon Harbor Courier</h1><div id="hud">Deliver packages before time runs out. WASD/arrows drive, Shift boost, Space brake. Touch: drag.</div>
+<canvas id="c" width="960" height="600"></canvas><br><button onclick="start()">▶ Start / Restart</button>
+<p>Original AI-built mini open-world: city, traffic, NPC dialogue, wanted stars, minimap, day cycle, synth sound.</p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=960,H=600,WORLD=2400;
+let keys={},car,pack,time,score,stars,traffic,npcs,msg,running=false,day=0,touch=null;
+const lines=["Nice wheels, courier!","Harbor traffic is wild tonight.","Deliver fast, tip big!","Watch the patrols on Palm Ave.","Neon Harbor never sleeps."];
+function rnd(a,b){return a+Math.random()*(b-a)}
+function start(){car={x:300,y:300,a:0,v:0};pack=newPack();time=90;score=0;stars=0;msg="Pick up the glowing package!";traffic=Array.from({length:18},()=>({x:rnd(0,WORLD),y:rnd(0,WORLD),a:[0,Math.PI/2,Math.PI,-Math.PI/2][Math.floor(rnd(0,4))],v:rnd(1,2.4),c:`hsl(${rnd(0,360)} 80% 60%)`}));npcs=Array.from({length:24},()=>({x:rnd(0,WORLD),y:rnd(0,WORLD),c:`hsl(${rnd(0,360)} 90% 70%)`}));running=true;beep(660)}
+function newPack(){return{x:rnd(150,WORLD-150),y:rnd(150,WORLD-150),got:false}}
+function beep(f){try{let a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.value=.06;o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.15)}catch(e){}}
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=1);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+cv.addEventListener('touchstart',e=>touch=e.touches[0]);cv.addEventListener('touchmove',e=>{let t=e.touches[0];car.a=Math.atan2(t.clientY-touch.clientY,t.clientX-touch.clientX);car.v=5});cv.addEventListener('touchend',()=>touch=null);
+function road(v){return Math.abs(((v%300)+300)%300-150)<55}
+function loop(){requestAnimationFrame(loop);day+=.0007;let camx=car?car.x-W/2:0,camy=car?car.y-H/2:0;
+x.fillStyle=`hsl(260 60% ${8+Math.sin(day)*5}%)`;x.fillRect(0,0,W,H);
+for(let bx=0;bx<WORLD;bx+=300)for(let by=0;by<WORLD;by+=300){x.fillStyle='#1b2a4a';x.fillRect(bx+60-camx,by+60-camy,180,180);x.fillStyle='#ffe66d';for(let i=0;i<12;i++)x.fillRect(bx+80+(i%4)*40-camx,by+80+Math.floor(i/4)*50-camy,14,18)}
+x.strokeStyle='#333';x.lineWidth=110;for(let i=0;i<=WORLD;i+=300){x.beginPath();x.moveTo(i-camx,-camy);x.lineTo(i-camx,WORLD-camy);x.stroke();x.beginPath();x.moveTo(-camx,i-camy);x.lineTo(WORLD-camx,i-camy);x.stroke()}
+x.strokeStyle='#ffd166';x.lineWidth=3;x.setLineDash([18,18]);for(let i=0;i<=WORLD;i+=300){x.beginPath();x.moveTo(i-camx,-camy);x.lineTo(i-camx,WORLD-camy);x.stroke();x.beginPath();x.moveTo(-camx,i-camy);x.lineTo(WORLD-camx,i-camy);x.stroke()}x.setLineDash([]);
+if(!running){x.fillStyle='#fff';x.font='32px system-ui';x.fillText('Press Start',380,300);return}
+time-=1/60;if(time<=0){running=false;msg=`Time! Final score ${score}`;beep(220)}
+let boost=keys['shift']?1.8:1;
+if(keys['w']||keys['arrowup'])car.v=Math.min(7*boost,car.v+.18);else if(keys['s']||keys['arrowdown'])car.v=Math.max(-3,car.v-.15);else car.v*=.985;
+if(keys[' '])car.v*=.85;if(keys['a']||keys['arrowleft'])car.a-=.045*Math.sign(car.v||1);if(keys['d']||keys['arrowright'])car.a+=.045*Math.sign(car.v||1);
+car.x=Math.max(20,Math.min(WORLD-20,car.x+Math.cos(car.a)*car.v));car.y=Math.max(20,Math.min(WORLD-20,car.y+Math.sin(car.a)*car.v));
+if(!road(car.x)&&!road(car.y)){car.v*=.94;if(Math.abs(car.v)>4&&Math.random()<.02){stars=Math.min(5,stars+1);msg='Off-road! Patrol noticed you ⭐'}}
+traffic.forEach(t=>{t.x+=Math.cos(t.a)*t.v;t.y+=Math.sin(t.a)*t.v;if(t.x<0||t.x>WORLD||t.y<0||t.y>WORLD)t.a+=Math.PI;drawCar(t.x-camx,t.y-camy,t.a,t.c);
+if(Math.hypot(t.x-car.x,t.y-car.y)<34&&Math.abs(car.v)>2){car.v*=.4;stars=Math.min(5,stars+1);msg='Crash! Wanted ⭐ up';beep(160)}});
+npcs.forEach(n=>{x.fillStyle=n.c;x.beginPath();x.arc(n.x-camx,n.y-camy,7,0,7);x.fill();if(Math.hypot(n.x-car.x,n.y-car.y)<55)msg='💬 '+lines[Math.floor(n.x)%lines.length]});
+let tx=pack.x,ty=pack.y;x.fillStyle=pack.got?'#2eff8b':'#ffe600';x.beginPath();x.arc(tx-camx,ty-camy,16+Math.sin(Date.now()/150)*4,0,7);x.fill();x.fillStyle='#000';x.font='bold 18px system-ui';x.fillText(pack.got?'🏠':'📦',tx-camx-10,ty-camy+6);
+if(Math.hypot(tx-car.x,ty-car.y)<42){if(!pack.got){pack.got=true;pack.x=rnd(150,WORLD-150);pack.y=rnd(150,WORLD-150);msg='Package picked up — deliver to green house!';beep(880)}else{score+=100+Math.floor(time);time+=18;stars=Math.max(0,stars-1);pack=newPack();msg='Delivered! +time, next package!';beep(1174)}}
+drawCar(car.x-camx,car.y-camy,car.a,'#ff2e88',true);
+// arrow to target
+let ang=Math.atan2(ty-car.y,tx-car.x);x.save();x.translate(W/2,70);x.rotate(ang);x.fillStyle='#ffe600';x.beginPath();x.moveTo(22,0);x.lineTo(-12,-10);x.lineTo(-12,10);x.fill();x.restore();
+// minimap
+x.fillStyle='rgba(0,0,0,.65)';x.fillRect(W-165,10,155,155);x.fillStyle='#ff2e88';x.fillRect(W-165+car.x/WORLD*155-3,10+car.y/WORLD*155-3,6,6);x.fillStyle='#ffe600';x.fillRect(W-165+tx/WORLD*155-3,10+ty/WORLD*155-3,6,6);
+document.getElementById('hud').textContent=`⏱ ${Math.max(0,time).toFixed(0)}s · Score ${score} · ${'⭐'.repeat(stars)||'☆'} · ${msg}`;
+}
+function drawCar(px,py,a,c,hero){x.save();x.translate(px,py);x.rotate(a);x.fillStyle=c;x.fillRect(-20,-11,40,22);x.fillStyle='#bfefff';x.fillRect(-6,-8,16,16);x.fillStyle='#111';[[-14,-13],[10,-13],[-14,9],[10,9]].forEach(p=>x.fillRect(p[0],p[1],10,5));if(hero){x.fillStyle='#fff';x.fillRect(18,-8,4,5);x.fillRect(18,3,4,5)}x.restore()}
+start();loop();
+</script></body></html>
